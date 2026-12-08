@@ -1415,6 +1415,69 @@
                                     "dynamicFields": {
                                         "type": "object",
                                         "properties": {}
+                                    },
+                                    "correlationId": {
+                                        "type": "string",
+                                        "description": "Your own unique ID for this customer. You can use it later to find the customer with find-customer-by-correlation-id."
+                                    },
+                                    "externalKycProviderReference": {
+                                        "type": "object",
+                                        "description": "For customers already verified with your own KYC provider. See Using your own KYC provider in the Agent Integration guide for the provider codes and references.",
+                                        "properties": {
+                                            "provider": {
+                                                "type": "string",
+                                                "description": "Your KYC provider code, e.g. SUMSUB"
+                                            },
+                                            "customerReference": {
+                                                "type": "string",
+                                                "description": "Your provider's reference for the completed verification"
+                                            },
+                                            "emailVerified": {
+                                                "type": "boolean",
+                                                "description": "true if your provider has verified the customer's email address"
+                                            },
+                                            "phoneVerified": {
+                                                "type": "boolean",
+                                                "description": "true if your provider has verified the customer's phone number"
+                                            }
+                                        }
+                                    },
+                                    "docs": {
+                                        "type": "array",
+                                        "description": "KYC documents to attach to the customer when they are created. Same format as attach-documents.",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "idType": {
+                                                    "type": "string",
+                                                    "description": "Type of KYC document, e.g. PASSPORT"
+                                                },
+                                                "file_base64": {
+                                                    "type": "string",
+                                                    "description": "The document file as a data URI string, including the MIME type prefix, e.g. data:image/jpeg;base64,<base64data>"
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "description": "Filename of the document"
+                                                },
+                                                "issueNo": {
+                                                    "type": "string",
+                                                    "description": "Document issue number or reference"
+                                                },
+                                                "issueCountry": {
+                                                    "type": "string",
+                                                    "description": "ISO country code of the issuing country"
+                                                },
+                                                "issueDate": {
+                                                    "type": "string",
+                                                    "description": "Date the document was issued (YYYY-MM-DD)"
+                                                },
+                                                "expiryDate": {
+                                                    "type": "string",
+                                                    "description": "Date the document expires (YYYY-MM-DD)"
+                                                }
+                                            }
+                                        }
                                     }
                                 },
                                 "required": [
@@ -3037,7 +3100,7 @@
         "/usermanagement/validate-bank-account": {
             "get": {
                 "summary": "Validate Bank Account",
-                "description": "Validates bank account details",
+                "description": "Returns the account holder's name for a bank account or mobile money wallet",
                 "operationId": "validateBankAccount",
                 "parameters": [
                     {
@@ -3062,15 +3125,29 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "bankCode": {
-                                        "type": "string"
-                                    },
                                     "transactionType": {
                                         "type": "string",
+                                        "enum": [
+                                            "ACCOUNTPAYMENT",
+                                            "MOBILE_MONEY"
+                                        ],
                                         "default": "ACCOUNTPAYMENT"
                                     },
+                                    "bankCode": {
+                                        "type": "string",
+                                        "description": "Required for ACCOUNTPAYMENT"
+                                    },
                                     "accountNumber": {
-                                        "type": "string"
+                                        "type": "string",
+                                        "description": "Required for ACCOUNTPAYMENT"
+                                    },
+                                    "mobileOperatorCode": {
+                                        "type": "string",
+                                        "description": "Required for MOBILE_MONEY"
+                                    },
+                                    "topUpMobileNumber": {
+                                        "type": "string",
+                                        "description": "Required for MOBILE_MONEY"
                                     },
                                     "accountNumberCountry": {
                                         "type": "string"
@@ -3080,9 +3157,7 @@
                                     }
                                 },
                                 "required": [
-                                    "bankCode",
                                     "transactionType",
-                                    "accountNumber",
                                     "accountNumberCountry",
                                     "expectedCurrencyCode"
                                 ]

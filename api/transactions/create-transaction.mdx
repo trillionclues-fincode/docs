@@ -74,7 +74,7 @@ Initiates a new transaction where the sender and recipient have already been onb
 </ParamField>
 
 <ParamField body='preExistingSenderCustomerCode' type='string'>
-  Customer code of an existing sender (returned from `find-customer-by-name-or-phone-no` or `register-customer`). Required unless you send `newSenderKyc` to create a new sender in the same request. Send exactly one of the two. See [Agent Integration](/remittance/agent-integration) for the new sender option.
+  Customer code of an existing sender (returned in a previous `create-transaction` response or from `register-customer`, or found with `find-customer-by-name-or-phone-no` or `find-customer-by-correlation-id`). Required unless you send `newSenderKyc` to create a new sender in the same request. Send exactly one of the two. See [Agent Integration](/remittance/agent-integration) for the new sender option.
 </ParamField>
 
 <ParamField body='preExistingRecipientCustomerCode' type='string'>

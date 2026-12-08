@@ -77,6 +77,13 @@ This page lists every endpoint your application needs to go live. Work through t
       This endpoint requires two additional headers: `ipAddress` (the sender's IP address) and `X-Idempotency-Key` (a unique key per request). A missing header returns HTTP 400 with an empty body.
     </Warning>
 
+    ### If you don't receive the response
+
+    If the call times out or the connection drops before you receive the response, send the same request again with the same `X-Idempotency-Key` and the same body within 5 minutes. If the transfer was created, you get the original response back, including the PCN in `objectReference`, and no second transfer is booked. If it was not created, the request is processed as a new one.
+
+    - Reusing a key with a different body returns `"status": "FAILED"` with a duplicate operation message. Use a new key for every new transfer.
+    - After 5 minutes the key is no longer recognised, so a retry books a new transfer. To find a sender or recipient you created, use the correlation ID or email and phone lookups described below.
+
     ### Sender options
 
     Include exactly one of the following in your request:
@@ -93,9 +100,25 @@ This page lists every endpoint your application needs to go live. Work through t
 
     Send the recipient's bank or account details in `creditParty` as lowercase key-value pairs. See [Create Transaction](/api/transactions/create-transaction) for the full field reference.
 
+    ### Validating the recipient's account name
+
+    Before booking, you can check the recipient's bank account or mobile money wallet and get the account holder's name from the payout partner, so you can confirm it matches the recipient.
+
+    | Method | Path | What it does |
+    |--------|------|--------------|
+    | `GET` | [`usermanagement/validate-bank-account`](/api/transactions/validate-account) | Returns the account holder's name for a bank account or mobile money wallet |
+
+    Allowed roles: AGENTS, BRANCH_ADMIN, CASHIER, MANAGER, REGISTERED_CUSTOMER. Name validation is only available on routes where the payout partner supports it. See [Validate Recipient Account](/api/transactions/validate-account) for the request body and response.
+
     ### Embedding KYC documents
 
     Use the `eligibleDocumentList` field to attach any KYC documents required by the compliance policy. Each entry includes the document type and the base64-encoded file. Do not send a rule id with these documents; if one is included, it is ignored.
+
+    ### Senders already verified with your own KYC provider
+
+    If your senders complete KYC with your own provider, send the provider and your provider's verification reference in `newSenderKyc.externalKycProviderReference` when you create the sender. The KYC result is fetched from your provider when the sender is created, so you do not need to call the initiate endpoint in the next section. The fields, provider codes and plugin setup are described under **Using your own KYC provider** in the Interactive mode tab.
+
+    You can also create the sender before booking with [`usermanagement/register-customer`](/api/ciam/create-customer). It accepts the same `externalKycProviderReference`, KYC documents in `docs`, and your `correlationId`, so the sender is set up in one call. Send it on your own domain (`https://{domain}.fincode.software`), so the sender is saved under your agent account and can be found with your cashier token.
 
     ### Completing KYC requirements with built-in KYC
 
@@ -131,6 +154,31 @@ This page lists every endpoint your application needs to go live. Work through t
     <Note>
       Only customers created with a `correlationId` can be found this way.
     </Note>
+
+    ### Finding a customer by email or phone
+
+    To check whether a sender or recipient already exists before creating them, look them up by their email address or phone number.
+
+    | Method | Path | What it does |
+    |--------|------|--------------|
+    | `GET` | [`usermanagement/find-customer-by-name-or-phone-no/{search-criteria}`](/api/ciam/find-customer-by-name-or-phone-no) | Returns your customers whose name, customer code, email address or phone number contains the search value |
+
+    Headers: `X-Auth-Token`, `uuid`, `platform`. Allowed roles: AGENTS, CASHIER, MANAGER, REGISTERED_CUSTOMER.
+
+    - With your cashier token, only customers created under your own agent account are returned.
+    - The search matches any part of the value, so searching for an email address can also return customers whose email contains it. Check that the `email` or `phone` in the result is an exact match before you reuse the customer.
+    - Upper and lower case are ignored for names, codes and email addresses.
+    - Phone numbers are matched as saved. For customers created with `create-transaction`, the phone is saved exactly as you sent it. For customers created with `register-customer`, it is saved without spaces and without a leading `+` or `00`.
+    - At most 10 customers are returned. An empty `data.customers` list means no match.
+
+    Use `customerCode` from the result as `preExistingSenderCustomerCode` or `preExistingRecipientCustomerCode` in your next create transaction call.
+
+    ```bash cURL
+    curl -X GET 'https://{domain}.fincode.software/api/v6/services/usermanagement/find-customer-by-name-or-phone-no/jane.doe@example.com' \
+    --header 'X-Auth-Token: YOUR_TOKEN' \
+    --header 'platform: fincode' \
+    --header 'uuid: 200'
+    ```
 
     ---
 
