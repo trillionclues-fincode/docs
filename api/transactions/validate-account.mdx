@@ -1,10 +1,18 @@
 ﻿---
 title: 'Validate Recipient Account'
 openapi: 'GET /usermanagement/validate-bank-account'
-description: 'Validates bank account details before beneficiary creation.'
+description: 'Returns the account holder name for a recipient bank account or mobile money wallet.'
 ---
 
-This endpoint validates the recipient bank account details with the destination bank or provider. It is a critical step in the Bank Transfer flow to ensure funds are sent to the correct account.
+This endpoint checks the recipient's bank account or mobile money wallet with the payout partner and returns the account holder's name, so you can confirm it matches the recipient before booking.
+
+Name validation is only available on routes where the payout partner supports it. The payout partner is chosen from your transaction routing for the `transactionType` and `expectedCurrencyCode` you send.
+
+Requires an authenticated `AGENTS`, `BRANCH_ADMIN`, `CASHIER`, `MANAGER` or `REGISTERED_CUSTOMER` token.
+
+<Note>
+  This is a `GET` request with a JSON body. Make sure your HTTP client sends the body on a `GET`.
+</Note>
 
 ## Request Headers
 
@@ -22,16 +30,8 @@ This endpoint validates the recipient bank account details with the destination 
 
 ## Request Body
 
-<ParamField body='bankCode' type='string' required>
-  The unique code of the bank (retrieved from `list-supported-banks`).
-</ParamField>
-
 <ParamField body='transactionType' type='string' required default='ACCOUNTPAYMENT'>
-  The transaction type. Use `ACCOUNTPAYMENT` for bank transfers.
-</ParamField>
-
-<ParamField body='accountNumber' type='string' required>
-  The account number to validate.
+  `ACCOUNTPAYMENT` for a bank account or `MOBILE_MONEY` for a mobile money wallet.
 </ParamField>
 
 <ParamField body='accountNumberCountry' type='string' required>
@@ -42,19 +42,88 @@ This endpoint validates the recipient bank account details with the destination 
   The currency of the account (e.g., `NGN`).
 </ParamField>
 
+<ParamField body='bankCode' type='string'>
+  Required for `ACCOUNTPAYMENT`. The bank code (retrieved from `list-supported-banks`).
+</ParamField>
+
+<ParamField body='accountNumber' type='string'>
+  Required for `ACCOUNTPAYMENT`. The account number to validate.
+</ParamField>
+
+<ParamField body='mobileOperatorCode' type='string'>
+  Required for `MOBILE_MONEY`. The mobile operator code (retrieved from [List Mobile Operators](/api/transactions/list-mobile-operators)).
+</ParamField>
+
+<ParamField body='topUpMobileNumber' type='string'>
+  Required for `MOBILE_MONEY`. The mobile money wallet number to validate.
+</ParamField>
+
+## Response
+
+The result from the payout partner is returned in `data`. Always check `data.status`, not only the top-level `status`.
+
+<ResponseField name='data.status' type='string'>
+  The payout partner's result. `FAILED` means the account could not be validated. For mobile money, `UNSUPPORTED_OPERATION` means the payout partner does not support name validation on this route.
+</ResponseField>
+
+<ResponseField name='data.message' type='string'>
+  The payout partner's message.
+</ResponseField>
+
+<ResponseField name='data.errorCode' type='integer'>
+  The payout partner's error code.
+</ResponseField>
+
+<ResponseField name='data.data.accountName' type='string'>
+  The account holder's name. Compare it with the recipient's name before booking.
+</ResponseField>
+
+<ResponseField name='data.data.accountNumber' type='string'>
+  `ACCOUNTPAYMENT` only. The validated account number.
+</ResponseField>
+
+<ResponseField name='data.data.accountCurrency' type='string'>
+  `ACCOUNTPAYMENT` only. The account currency.
+</ResponseField>
+
+<ResponseField name='data.data.receiverMobileNumber' type='string'>
+  The validated mobile number, where the payout partner returns one.
+</ResponseField>
+
+<ResponseField name='data.data.mobileMoneyWalletCountry' type='string'>
+  `MOBILE_MONEY` only. The wallet country.
+</ResponseField>
+
+A failed bank account validation is returned with `data.status` set to `FAILED`. A failed mobile money validation, an unknown bank or mobile operator, or a route with no payout partner set up returns an error response instead.
+
 ## Code Example
 
 ```bash cURL
-curl -X GET 'https://{your-domain}.fincode.software/api/v6/services/usermanagement/validate-bank-account' \
+curl -X GET 'https://{domain}.fincode.software/api/v6/services/usermanagement/validate-bank-account' \
 --header 'X-Auth-Token: YOUR_TOKEN' \
 --header 'platform: fincode' \
 --header 'uuid: 200' \
 --header 'Content-Type: application/json' \
 --data '{
-    "bankCode": "214",
     "transactionType": "ACCOUNTPAYMENT",
-    "accountNumber": "8883968718",
+    "bankCode": "214",
+    "accountNumber": "0123456789",
     "accountNumberCountry": "NGA",
     "expectedCurrencyCode": "NGN"
+}'
+```
+
+```bash Mobile money
+curl -X GET 'https://{domain}.fincode.software/api/v6/services/usermanagement/validate-bank-account' \
+--header 'X-Auth-Token: YOUR_TOKEN' \
+--header 'platform: fincode' \
+--header 'uuid: 200' \
+--header 'Content-Type: application/json' \
+--data '{
+    "transactionType": "MOBILE_MONEY",
+    "mobileOperatorCode": "MTN",
+    "topUpMobileNumber": "233240000000",
+    "accountNumberCountry": "GHA",
+    "expectedCurrencyCode": "GHS"
 }'
 ```

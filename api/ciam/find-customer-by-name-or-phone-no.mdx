@@ -1,12 +1,12 @@
 ---
 title: 'Find Customer By Name or Phone'
 openapi: 'GET /usermanagement/find-customer-by-name-or-phone-no/{search-criteria}'
-description: 'Search for existing customers by name or phone number.'
+description: 'Search for your existing customers by name, customer code, email address or phone number.'
 ---
 
-Search for customers by partial name or phone number. Returns a list of matching customer records.
+Search for customers by name, customer code, email address or phone number. The search matches any part of the value and returns up to 10 matching customers.
 
-Requires an authenticated `REGISTERED_CUSTOMER`, `MANAGER`, or `AGENTS` token.
+Requires an authenticated `AGENTS`, `CASHIER`, `MANAGER` or `REGISTERED_CUSTOMER` token. A cashier only sees the customers of its own agent account.
 
 ## Request Headers
 
@@ -25,17 +25,22 @@ Requires an authenticated `REGISTERED_CUSTOMER`, `MANAGER`, or `AGENTS` token.
 ## Path Parameters
 
 <ParamField path='search-criteria' type='string' required>
-  The search term — a partial or full customer name, or a phone number. Must not be blank.
+  A full or partial first name, last name, customer code, email address or phone number. Must not be blank. Upper and lower case are ignored, except for phone numbers, which are matched as saved.
 </ParamField>
+
+<Note>
+  Because the search matches any part of the value, searching for an email address or phone number can also return customers whose email or phone contains it. Check that the `email` or `phone` in the result is an exact match before you reuse the customer.
+</Note>
 
 ## Response
 
-Returns a list of matching customers under `data.senders`. Each item has:
+Returns the matching customers under `data.customers`. An empty list means no match. Each item has:
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `id` | string | The customer record ID. |
 | `userId` | string | The customer's user ID (UUID). Use this as the identifier in all subsequent API calls. |
-| `customerCode` | string | The customer's short alphanumeric code. |
+| `customerCode` | string | The customer's short alphanumeric code. Use it as `preExistingSenderCustomerCode` or `preExistingRecipientCustomerCode` in create transaction. |
 | `firstName` | string | First name |
 | `lastName` | string | Last name |
 | `commonName` | string | Display name (company name for COMPANY type, full name otherwise) |
@@ -43,13 +48,13 @@ Returns a list of matching customers under `data.senders`. Each item has:
 | `email` | string | Email address |
 | `dob` | string | Date of birth |
 | `country` | string | ISO country code of the customer's address |
-| `type` | string | Customer type — `INDIVIDUAL` or `COMPANY` |
+| `type` | string | Customer type - `INDIVIDUAL` or `COMPANY` |
 | `profilePhoto` | string | URL to the customer's profile image |
 
 ## Code Example
 
 ```bash cURL
-curl -X GET 'https://{your-domain}.fincode.software/api/v6/services/usermanagement/find-customer-by-name-or-phone-no/Ada' \
+curl -X GET 'https://{domain}.fincode.software/api/v6/services/usermanagement/find-customer-by-name-or-phone-no/jane.doe@example.com' \
 --header 'X-Auth-Token: YOUR_TOKEN' \
 --header 'platform: fincode' \
 --header 'uuid: 200'
