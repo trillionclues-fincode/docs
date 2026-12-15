@@ -1,0 +1,59 @@
+---
+title: 'Utilities'
+description: 'Endpoints that help you recover when a call fails or a customer gets stuck.'
+icon: 'toolbox'
+---
+
+These endpoints sit outside the normal booking flow. Use them to recover when a call times out or a response is lost.
+
+<Info>
+  **Base URL**: `https://{domain}.fincode.software/api/v6/services/`
+
+  Replace `{domain}` with the subdomain assigned to your organisation.
+</Info>
+
+---
+
+## Recovering a customer with a correlation ID
+
+When you create a new sender or recipient, send your own unique ID in `newSenderKyc.correlationId` or `newRecipientKyc.correlationId`. If the create transaction call times out or the network fails before you receive the response, look the customer up with that ID instead of creating them again.
+
+| Method | Path | What it does |
+|--------|------|--------------|
+| `GET` | `usermanagement/find-customer-by-correlation-id/{correlationId}` | Returns the customers created with that correlation ID |
+
+Headers: `X-Auth-Token`, `uuid`, `platform`. Allowed roles: AGENTS, CASHIER, MANAGER. To look up several customers at once, separate the IDs with commas.
+
+Each customer in the response includes `code`, `userProfileId`, `firstName`, `middleName`, `lastName`, `email`, `phone` and `correlationId`. Use `code` as `preExistingSenderCustomerCode` or `preExistingRecipientCustomerCode` in your next create transaction call.
+
+<Note>
+  Only customers created with a `correlationId` can be found this way.
+</Note>
+
+---
+
+## Finding a customer by email or phone
+
+To check whether a sender or recipient already exists before creating them, look them up by their email address or phone number.
+
+| Method | Path | What it does |
+|--------|------|--------------|
+| `GET` | [`usermanagement/find-customer-by-name-or-phone-no/{search-criteria}`](/api/ciam/find-customer-by-name-or-phone-no) | Returns your customers whose name, customer code, email address or phone number contains the search value |
+
+Headers: `X-Auth-Token`, `uuid`, `platform`. Allowed roles: AGENTS, CASHIER, MANAGER, REGISTERED_CUSTOMER.
+
+- With your cashier token, only customers created under your own agent account are returned.
+- The search matches any part of the value, so searching for an email address can also return customers whose email contains it. Check that the `email` or `phone` in the result is an exact match before you reuse the customer.
+- Upper and lower case are ignored for names, codes and email addresses.
+- Phone numbers are matched as saved. For customers created with `create-transaction`, the phone is saved exactly as you sent it. For customers created with `register-customer`, it is saved without spaces and without a leading `+` or `00`.
+- At most 10 customers are returned. An empty `data.customers` list means no match.
+
+Use `customerCode` from the result as `preExistingSenderCustomerCode` or `preExistingRecipientCustomerCode` in your next create transaction call.
+
+```bash cURL
+curl -X GET 'https://{domain}.fincode.software/api/v6/services/usermanagement/find-customer-by-name-or-phone-no/jane.doe@example.com' \
+--header 'X-Auth-Token: YOUR_TOKEN' \
+--header 'platform: fincode' \
+--header 'uuid: 200'
+```
+
