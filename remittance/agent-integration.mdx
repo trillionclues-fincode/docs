@@ -82,7 +82,7 @@ This page lists every endpoint your application needs to go live. Work through t
     If the call times out or the connection drops before you receive the response, send the same request again with the same `X-Idempotency-Key` and the same body within 5 minutes. If the transfer was created, you get the original response back, including the PCN in `objectReference`, and no second transfer is booked. If it was not created, the request is processed as a new one.
 
     - Reusing a key with a different body returns `"status": "FAILED"` with a duplicate operation message. Use a new key for every new transfer.
-    - After 5 minutes the key is no longer recognised, so a retry books a new transfer. To find a sender or recipient you created, use the correlation ID or email and phone lookups described below.
+    - After 5 minutes the key is no longer recognised, so a retry books a new transfer. To find a sender or recipient you created, use the correlation ID or email and phone lookups on the [Utilities](/remittance/utilities) page.
 
     ### Sender options
 
@@ -139,46 +139,9 @@ This page lists every endpoint your application needs to go live. Work through t
 
     The response returns a `serverCorrelationId` (the transaction UUID) and an `objectReference` (the payment reference number, or PCN) for use in subsequent payment and status calls. It also returns `preExistingSenderCustomerCode` and `preExistingRecipientCustomerCode`. Store these codes and reuse them for later transactions with the same customers.
 
-    ### Recovering a customer with a correlation ID
+    ### Recovering a sender or recipient
 
-    When you create a new sender or recipient, send your own unique ID in `newSenderKyc.correlationId` or `newRecipientKyc.correlationId`. If the create transaction call times out or the network fails before you receive the response, look the customer up with that ID instead of creating them again.
-
-    | Method | Path | What it does |
-    |--------|------|--------------|
-    | `GET` | `usermanagement/find-customer-by-correlation-id/{correlationId}` | Returns the customers created with that correlation ID |
-
-    Headers: `X-Auth-Token`, `uuid`, `platform`. Allowed roles: AGENTS, CASHIER, MANAGER. To look up several customers at once, separate the IDs with commas.
-
-    Each customer in the response includes `code`, `userProfileId`, `firstName`, `middleName`, `lastName`, `email`, `phone` and `correlationId`. Use `code` as `preExistingSenderCustomerCode` or `preExistingRecipientCustomerCode` in your next create transaction call.
-
-    <Note>
-      Only customers created with a `correlationId` can be found this way.
-    </Note>
-
-    ### Finding a customer by email or phone
-
-    To check whether a sender or recipient already exists before creating them, look them up by their email address or phone number.
-
-    | Method | Path | What it does |
-    |--------|------|--------------|
-    | `GET` | [`usermanagement/find-customer-by-name-or-phone-no/{search-criteria}`](/api/ciam/find-customer-by-name-or-phone-no) | Returns your customers whose name, customer code, email address or phone number contains the search value |
-
-    Headers: `X-Auth-Token`, `uuid`, `platform`. Allowed roles: AGENTS, CASHIER, MANAGER, REGISTERED_CUSTOMER.
-
-    - With your cashier token, only customers created under your own agent account are returned.
-    - The search matches any part of the value, so searching for an email address can also return customers whose email contains it. Check that the `email` or `phone` in the result is an exact match before you reuse the customer.
-    - Upper and lower case are ignored for names, codes and email addresses.
-    - Phone numbers are matched as saved. For customers created with `create-transaction`, the phone is saved exactly as you sent it. For customers created with `register-customer`, it is saved without spaces and without a leading `+` or `00`.
-    - At most 10 customers are returned. An empty `data.customers` list means no match.
-
-    Use `customerCode` from the result as `preExistingSenderCustomerCode` or `preExistingRecipientCustomerCode` in your next create transaction call.
-
-    ```bash cURL
-    curl -X GET 'https://{domain}.fincode.software/api/v6/services/usermanagement/find-customer-by-name-or-phone-no/jane.doe@example.com' \
-    --header 'X-Auth-Token: YOUR_TOKEN' \
-    --header 'platform: fincode' \
-    --header 'uuid: 200'
-    ```
+    When you create a new sender or recipient, send your own unique ID in `newSenderKyc.correlationId` or `newRecipientKyc.correlationId`. If the create transaction call times out before you receive the response, find the customers you created by that correlation ID, or by email or phone, instead of creating them again. See [Utilities](/remittance/utilities).
 
     ---
 

@@ -57,7 +57,8 @@
             "pages": [
               "remittance/overview",
               "remittance/process-flows",
-              "remittance/agent-integration"
+              "remittance/agent-integration",
+              "remittance/utilities"
             ]
           },
           {

@@ -1,6 +1,6 @@
 ---
 title: "Webhooks"
-description: "Receive real-time notifications for transaction status changes and compliance decisions."
+description: "Receive real-time notifications for transaction status changes, compliance decisions and payment collections."
 ---
 
 ## Overview
@@ -15,6 +15,7 @@ We send a `POST` request to the webhook URL you registered with us, containing t
 |-------|---------|
 | `TRANSACTION_STATUS` | A payout transaction reaches a terminal status (PAID, FAILED, or CANCELLED) |
 | `COMPLIANCE_RISK_PROFILE_UPDATED` | A customer's compliance profile is updated following an identity verification (IDV) result or an AML screening decision |
+| `PAYMENT_COLLECTION` | A payment provider confirms or fails the customer's payment for a transaction (open banking or card) |
 
 ## Register Your Webhook URL
 
@@ -43,7 +44,7 @@ Register one callback URL for each event type you want to receive. Each pay cent
 ### Request Body
 
 <ParamField body='eventType' type='string' required>
-  The event to subscribe to: `TRANSACTION_STATUS` or `COMPLIANCE_RISK_PROFILE_UPDATED`.
+  The event to subscribe to: `TRANSACTION_STATUS`, `COMPLIANCE_RISK_PROFILE_UPDATED` or `PAYMENT_COLLECTION`.
 </ParamField>
 
 <ParamField body='callbackUrl' type='string' required>
@@ -542,3 +543,97 @@ Each entry represents one KYC requirement assigned to the customer.
   ]
 }
 ```
+
+---
+
+## PAYMENT_COLLECTION
+
+This event is sent when the payment provider reports the result of the customer's payment for a transaction. It covers open banking and card collections, for example Volume, Volt, Acquired and Secure Trading.
+
+- **Success**: the provider confirmed the payment. `paymentStatus` is `SUCCESS`.
+- **Failure**: the provider reported that the payment failed. `paymentStatus` is `FAILURE` and `errorDescription` explains why when the provider gives a reason.
+
+Use this event to see the amount the customer actually paid. When the provider reports the amount, `paymentRequest.amount` is that amount, so it includes any payment method fee added at checkout. For example, a GBP 50.00 transaction paid through Volume with a GBP 0.30 fee reports `50.30` here. The `amountSent` and `totalAmount` fields of `TRANSACTION_STATUS` do not include the payment method fee, so they report `50.00` plus any commission and VAT. When the provider does not report an amount, `paymentRequest.amount` is the transaction's total checkout amount.
+
+### Payload Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `eventType` | String | Always `PAYMENT_COLLECTION` |
+| `provider` | String | The payment provider, e.g. `VOLUME`, `VOLT`, `SECURE_TRADING` |
+| `paymentMethod` | String | How the customer paid, e.g. `ONLINE_BANK_PAYMENT` or `ONLINE_CARD_PAYMENT` |
+| `paymentStatus` | String | `SUCCESS` or `FAILURE` |
+| `providerStatus` | String | The status exactly as the provider sent it, e.g. `COMPLETED` |
+| `paymentId` | String | The provider's own payment ID |
+| `merchantPaymentId` | String | Our transaction ID |
+| `errorDescription` | String | The provider's reason for a failed payment. `null` on success |
+| `paymentRequest` | Object | The amount collected (see below) |
+| `paymentRefundData` | Object | The payer's bank account details, when the provider and the payer's bank share them (see below). Otherwise `null` |
+| `eventDate` | String | ISO 8601 timestamp of when we sent the event |
+
+#### paymentRequest
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reference` | String | The transaction reference (PCN) |
+| `amount` | Number | The amount collected |
+| `currency` | String | Currency of the amount, e.g. `GBP` |
+
+#### paymentRefundData
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `accountHolderName` | String | Name on the payer's bank account |
+| `accountIdentifications` | Array | The payer's account identifiers. Each entry has a `type` and a `number`, passed on as the provider sends them |
+
+### Example Payload (Success)
+
+```json
+{
+  "eventType": "PAYMENT_COLLECTION",
+  "provider": "VOLUME",
+  "paymentMethod": "ONLINE_BANK_PAYMENT",
+  "paymentStatus": "SUCCESS",
+  "providerStatus": "COMPLETED",
+  "paymentId": "00000000-0000-0000-0000-00000000000a",
+  "merchantPaymentId": "00000000-0000-0000-0000-00000000000b",
+  "errorDescription": null,
+  "paymentRequest": {
+    "reference": "AB123456789",
+    "amount": 50.30,
+    "currency": "GBP"
+  },
+  "paymentRefundData": {
+    "accountHolderName": "John Smith",
+    "accountIdentifications": [
+      { "type": "SORT_CODE", "number": "000000" },
+      { "type": "ACCOUNT_NUMBER", "number": "00000000" }
+    ]
+  },
+  "eventDate": "2026-01-15T10:30:00.000Z"
+}
+```
+
+### Example Payload (Failure)
+
+```json
+{
+  "eventType": "PAYMENT_COLLECTION",
+  "provider": "VOLUME",
+  "paymentMethod": "ONLINE_BANK_PAYMENT",
+  "paymentStatus": "FAILURE",
+  "providerStatus": "FAILED",
+  "paymentId": "00000000-0000-0000-0000-00000000000c",
+  "merchantPaymentId": "00000000-0000-0000-0000-00000000000d",
+  "errorDescription": "Payment was cancelled by the payer",
+  "paymentRequest": {
+    "reference": "AB987654321",
+    "amount": 50.30,
+    "currency": "GBP"
+  },
+  "paymentRefundData": null,
+  "eventDate": "2026-01-15T11:00:00.000Z"
+}
+```
+
+Respond with `200` to acknowledge the event. Delivery and retries work the same way as for `TRANSACTION_STATUS`. The same event may be delivered more than once, so use `paymentRequest.reference` together with `paymentStatus` to avoid processing it twice.
